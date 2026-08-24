@@ -1,0 +1,20 @@
+https://www.ibm.com/think/topics/wordpress
+
+
+(main)> docker exec -it wordpress ps aux
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  0.1   3896  3072 ?        Ss   23:02   0:00 /bin/bash /usr/local/bin/wp-config.sh
+root          24 26.0  3.6 130800 72868 ?        S    23:02   0:00 php /usr/local/bin/wp user create fbenalla_user user@student.1337.ma --role=author --user_pass=user_password123 --allow-root
+root          25  0.0  0.1   6756  2948 pts/0    Rs+  23:02   0:00 ps aux
+
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root           1  0.0  1.4 216484 30160 ?        Ss   23:07   0:00 php-fpm: master process (/etc/php/7.4/fpm/php-fpm.conf)
+www-data      26  0.0  0.4 216484  9232 ?        S    23:07   0:00 php-fpm: pool www
+www-data      27  0.0  0.4 216484  9232 ?        S    23:07   0:00 php-fpm: pool www
+root          28  0.0  0.1   6756  2864 pts/0    Rs+  23:08   0:00 ps aux
+
+
+docker exec -w /var/www/html wordpress wp user list --allow-root
+ID	user_login	display_name	user_email	user_registered	roles
+1	fbenalla_admin	fbenalla_admin	fbenalla@student.1337.ma	2026-08-24 00:44:31	administrator
+2	fbenalla_user	fbenalla_user	user@student.1337.ma	2026-08-24 00:44:33	author
