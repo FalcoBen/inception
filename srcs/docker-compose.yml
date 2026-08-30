@@ -6,7 +6,7 @@ services:
       context: ./requirements/mariadb
       dockerfile: Dockerfile
     container_name: mariadb
-    env_file: /home/fbenalla/inception/srcs/.env
+    env_file: .env
     secrets:
       - db_password
       - db_root_password
@@ -39,7 +39,7 @@ services:
       context: ./requirements/wordpress
       dockerfile: Dockerfile
     container_name: wordpress
-    env_file: /home/fbenalla/inception/srcs/.env
+    env_file: .env
     secrets:
       - db_password
       - db_root_password

@@ -10,8 +10,7 @@ RUN apt-get update && apt-get install -y \
     php8.2-zip \
     php8.2-intl \
     curl \
-    netcat-traditional \
-    && rm -rf /var/lib/apt/lists/*
+    netcat-traditional 
 
 # Install WP-CLI
 RUN curl -o /usr/local/bin/wp -sSL https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar \
@@ -24,5 +23,8 @@ RUN chmod +x /usr/local/bin/wordpress-script.sh
 WORKDIR /var/www/html
 
 EXPOSE 9000
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
+    CMD nc -z localhost 9000 || exit 1
 
 ENTRYPOINT ["/usr/local/bin/wordpress-script.sh"]
