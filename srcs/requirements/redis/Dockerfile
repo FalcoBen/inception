@@ -1,3 +1,14 @@
+FROM debian:bookworm
+
+RUN apt-get update && apt-get install -y \
+    redis-server
+
+EXPOSE 6379
+
+CMD ["redis-server", "--bind", "0.0.0.0", "--protected-mode", "no"]
+
+
+
 # FROM debian:bookworm
 
 # RUN apt-get update && apt-get install -y \
@@ -14,12 +25,3 @@
 
 # # Run Redis in foreground (PID 1 friendly)
 # CMD ["redis-server", "/etc/redis/redis.conf"]
-
-FROM debian:bookworm
-
-RUN apt-get update && apt-get install -y \
-    redis-server
-
-EXPOSE 6379
-
-CMD ["redis-server", "--bind", "0.0.0.0", "--protected-mode", "no"]
