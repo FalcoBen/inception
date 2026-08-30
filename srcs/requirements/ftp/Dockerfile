@@ -4,19 +4,10 @@ RUN apt-get update && apt-get install -y \
     vsftpd \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd -g 33 www-data || true \
-    && useradd -o -u 33 -g 33 -d /var/www/html -s /bin/bash ftpuser \
-    && echo "ftpuser:ftppassword" | chpasswd
-
-RUN mkdir -p /var/run/vsftpd/empty \
-    && mkdir -p /var/www/html
-
 COPY conf/vsftpd.conf /etc/vsftpd.conf
+COPY tools/ftp-script.sh /usr/local/bin/ftp-script.sh
+RUN chmod +x /usr/local/bin/ftp-script.sh
 
-EXPOSE 21 21000-21010
+EXPOSE 21 21100-21110
 
-CMD ["vsftpd", "/etc/vsftpd.conf"]
-
-
-
-
+ENTRYPOINT ["/usr/local/bin/ftp-script.sh"]
