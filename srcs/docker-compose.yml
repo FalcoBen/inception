@@ -25,6 +25,7 @@ services:
     container_name: nginx
     depends_on:
       - wordpress
+      - static
     ports:
       - "443:443"
     volumes:
@@ -52,6 +53,29 @@ services:
     networks:
       - inception
     restart: on-failure
+  
+  static: 
+    image: static
+    build: 
+      context: ./requirements/static
+      dockerfile: Dockerfile
+    container_name: static
+    networks:
+      - inception
+    restart : on-failure
+
+  adminer:
+    image: adminer
+    build:
+      context: ./requirements/adminer
+      dockerfile: Dockerfile
+    container_name: adminer
+    depends_on:
+      - mariadb
+    networks:
+      - inception
+    restart: on-failure
+
 
 secrets:
   db_password:

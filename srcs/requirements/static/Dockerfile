@@ -1,15 +1,12 @@
 FROM debian:bookworm
 
 RUN apt-get update && apt-get install -y \
-    python3 \
-    && rm -rf /var/lib/apt/lists/*
+    python3
 
-# Copy the static website
-COPY website /var/www/html
+COPY site/ /var/www/static
 
-WORKDIR /var/www/html
+WORKDIR /var/www/static
 
-EXPOSE 80
+EXPOSE 8080
 
-# Run a simple static file server
-CMD ["python3", "-m", "http.server", "80"]
+CMD ["python3", "-m", "http.server", "8080"]
