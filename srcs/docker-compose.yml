@@ -1,65 +1,82 @@
-version: '3.8'
-
 services:
+
   mariadb:
+    image: mariadb
     build:
       context: ./requirements/mariadb
       dockerfile: Dockerfile
     container_name: mariadb
-    env_file:
-      - .env
+    env_file: /home/fbenalla/inception/srcs/.env
+    secrets:
+      - db_password
+      - db_root_password
+      - db_admin_password
     volumes:
       - mariadb_data:/var/lib/mysql
     networks:
-      - inception_network
-    restart: always
-
-  wordpress:
-    build:
-      context: ./requirements/wordpress
-      dockerfile: Dockerfile
-    container_name: wordpress
-    env_file:
-      - .env
-    volumes:
-      - wordpress_data:/var/www/html
-    networks:
-      - inception_network
-    depends_on:
-      - mariadb
-    restart: always
+      - inception
+    restart: on-failure
 
   nginx:
+    image: nginx
     build:
       context: ./requirements/nginx
       dockerfile: Dockerfile
     container_name: nginx
-    env_file:
-      - .env
+    depends_on:
+      - wordpress
     ports:
       - "443:443"
     volumes:
       - wordpress_data:/var/www/html
     networks:
-      - inception_network
-    depends_on:
-      - wordpress
-    restart: always
+     - inception 
+    restart : on-failure
 
-networks:
-  inception_network:
-    driver: bridge
+  wordpress:
+    image: wordpress
+    build:
+      context: ./requirements/wordpress
+      dockerfile: Dockerfile
+    container_name: wordpress
+    env_file: /home/fbenalla/inception/srcs/.env
+    secrets:
+      - db_password
+      - db_root_password
+      - db_admin_password
+      - wp_user_password
+    volumes:
+      - wordpress_data:/var/www/html
+    depends_on:
+      - mariadb
+    networks:
+      - inception
+    restart: on-failure
+
+secrets:
+  db_password:
+    file: ../secrets/mysql_password.txt
+  db_root_password:
+    file: ../secrets/mysql_root_password.txt
+  db_admin_password:
+    file: ../secrets/mysql_admin_password.txt
+  wp_user_password:
+    file: ../secrets/wp_user_password.txt
 
 volumes:
-  wordpress_data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: /home/fbenalla/data/wordpress
   mariadb_data:
     driver: local
     driver_opts:
       type: none
       o: bind
       device: /home/fbenalla/data/mariadb
+  wordpress_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/fbenalla/data/wordpress
+
+networks:
+  inception:
+    driver: bridge

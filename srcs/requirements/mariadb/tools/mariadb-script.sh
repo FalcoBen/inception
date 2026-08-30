@@ -1,31 +1,48 @@
 #!/bin/bash
+
+
 set -e
 
 mkdir -p /run/mysqld
-chown -R mysql:mysql /run/mysqld /var/lib/mysql
+chown mysql:mysql /run/mysqld
 
-if [ ! -d "/var/lib/mysql/mysql" ]; then
-    echo "Initializing MariaDB data directory..."
-    mariadb-install-db --user=mysql --datadir=/var/lib/mysql > /dev/null
+DATADIR="/var/lib/mysql"
 
-    mysqld_safe --skip-networking &
-    pid="$!"
+# ---- Read secrets from files (never from plain env vars) ----
+MYSQL_PASSWORD=$(cat /run/secrets/db_password)
+MYSQL_ROOT_PASSWORD=$(cat /run/secrets/db_root_password)
+MYSQL_ADMIN_PASSWORD=$(cat /run/secrets/db_admin_password)
 
-    until mysqladmin ping --silent; do
+# ---- Non-secret config still comes from .env / plain env vars ----
+# MYSQL_DATABASE, MYSQL_USER, MYSQL_ADMIN_USER expected to be set already
+
+if [ ! -d "$DATADIR/mysql" ]; then
+    echo "[entrypoint] No existing database found. Initializing..."
+
+    mariadb-install-db --user=mysql --datadir="$DATADIR"
+
+    mariadbd --user=mysql --datadir="$DATADIR" &
+
+    until mariadb-admin ping --silent 2>/dev/null; do
+        echo "[entrypoint] Waiting for MariaDB to be ready..."
         sleep 1
     done
 
-    mysql -u root <<EOF
-FLUSH PRIVILEGES;
-ALTER USER 'root'@'localhost' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
-CREATE DATABASE IF NOT EXISTS \`${MYSQL_DATABASE}\`;
-CREATE USER IF NOT EXISTS '${MYSQL_USER}'@'%' IDENTIFIED BY '${MYSQL_PASSWORD}';
-GRANT ALL PRIVILEGES ON \`${MYSQL_DATABASE}\`.* TO '${MYSQL_USER}'@'%';
-FLUSH PRIVILEGES;
-EOF
+    mariadb -u root <<-EOSQL
+        ALTER USER 'root'@'localhost' IDENTIFIED BY '${MYSQL_ROOT_PASSWORD}';
+        CREATE DATABASE IF NOT EXISTS \`${MYSQL_DATABASE}\`;
+        CREATE USER IF NOT EXISTS '${MYSQL_USER}'@'%' IDENTIFIED BY '${MYSQL_PASSWORD}';
+        GRANT ALL PRIVILEGES ON \`${MYSQL_DATABASE}\`.* TO '${MYSQL_USER}'@'%';
+        CREATE USER IF NOT EXISTS '${MYSQL_ADMIN_USER}'@'%' IDENTIFIED BY '${MYSQL_ADMIN_PASSWORD}';
+        GRANT ALL PRIVILEGES ON *.* TO '${MYSQL_ADMIN_USER}'@'%' WITH GRANT OPTION;
+        FLUSH PRIVILEGES;
+EOSQL
 
-    mysqladmin -u root -p"${MYSQL_ROOT_PASSWORD}" shutdown
-    wait "$pid"
+    mariadb-admin -u root -p"${MYSQL_ROOT_PASSWORD}" shutdown
+
+    echo "[entrypoint] Initialization complete."
+else
+    echo "[entrypoint] Existing database found. Skipping initialization."
 fi
 
-exec mysqld_safe
+exec mariadbd --user=mysql --datadir="$DATADIR"
