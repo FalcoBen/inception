@@ -1,121 +1,198 @@
-# Inception — User & Administrator Documentation
+# Inception — User & Administrator Guide
 
-This document provides a clear, plain-language guide for administrators and users operating the Inception infrastructure.
-
----
-
-## 1. Overview of Services
-
-The infrastructure consists of three core services running inside isolated containers:
-
-- **NGINX**: The web server and secure reverse proxy. It listens for incoming web traffic on HTTPS (port 443), secures connections with SSL/TLS encryption, and routes dynamic PHP requests to WordPress.
-- **WordPress (+ PHP-FPM)**: The content management system executing dynamic application code via PHP FastCGI Process Manager (PHP-FPM). It generates web pages and communicates with MariaDB to store and retrieve site content.
-- **MariaDB**: The relational database management system. It securely stores all WordPress site data, tables, user profiles, and administrative settings.
+Plain-language reference for anyone who needs to run, access, or troubleshoot this stack without reading Dockerfiles. For build details and developer commands, see `DEV_DOC.md`.
 
 ---
 
-## 2. Managing the Infrastructure (Start / Stop)
+## 1. What This Stack Provides
 
-All operations are managed from the root directory using simple `make` commands.
+The mandatory part is a small web infrastructure: a secure front door (NGINX), a WordPress site (PHP-FPM), and a database (MariaDB). Everything runs in isolated containers orchestrated by Docker Compose.
 
-### Starting the Services
-To build images (if not built) and start all services in the background:
+### Core Services (mandatory)
+
+| Service | Role | How you reach it |
+|---------|------|------------------|
+| **NGINX** | HTTPS reverse proxy — the only public entrypoint to WordPress | `https://<LOGIN>.42.fr` (port 443) |
+| **WordPress** | Content management + PHP application logic | Through NGINX only (not exposed directly) |
+| **MariaDB** | Database backing the WordPress site | Internal network only (not exposed to the host) |
+
+### Bonus Services
+
+These run alongside the mandatory stack and expose extra ports for convenience:
+
+| Service | Role | How you reach it |
+|---------|------|------------------|
+| **Static site** | Simple HTML/CSS showcase page | `http://localhost:8080` |
+| **Adminer** | Web-based database browser | `http://localhost:8081` |
+| **Redis** | Object cache for WordPress (via redis-cache plugin) | Internal only — no browser access |
+| **FTP** | File transfer into the WordPress volume | `ftp://localhost:21` (passive ports 21100–21110) |
+| **Portainer** | Docker container management UI | `https://localhost:9443` |
+
+> **HTTPS warning**: NGINX and Portainer use self-signed certificates. Your browser will show a security warning — choose **Advanced → Proceed** to continue. This is expected in a local development setup.
+
+---
+
+## 2. Starting and Stopping
+
+All commands are run from the **repository root** (where the `Makefile` lives).
+
+### Start everything
+
+Builds images on first run, creates data directories, and launches all containers in the background:
+
 ```bash
 make
 # or
 make up
 ```
 
-### Stopping the Services
-To gracefully stop all running containers without deleting persistent site data:
+### Stop without losing data
+
+Stops containers but keeps your WordPress files and database intact on disk:
+
 ```bash
 make down
 ```
 
-### Cleaning Up
-- To stop containers and remove Docker images/networks:
-  ```bash
-  make clean
-  ```
-- To perform a complete reset (warning: deletes all stored database and website content):
-  ```bash
-  make fclean
-  ```
+### Clean up Docker resources
+
+| Command | What it does | Data safe? |
+|---------|--------------|------------|
+| `make clean` | Stops containers and removes unused Docker images | Yes — site files and DB remain on disk |
+| `make fclean` | Full reset: wipes `/home/<LOGIN>/data/` and removes volumes | **No** — deletes all website and database content |
+
+Use `make fclean` only when you want a completely fresh install.
 
 ---
 
-## 3. Accessing the Website and Admin Panel
+## 3. Accessing the Website
 
-### Website Access
-Open your web browser and navigate to:
-```
-https://<DOMAIN_NAME>
-```
-*(Example: `https://<LOGIN>.42.fr`)*
+### WordPress front page
 
-> **Note**: Because the project uses a self-signed SSL certificate, your browser will display a security warning (e.g., "Your connection is not private"). Click **Advanced** and choose **Proceed to site** to continue.
+Open in your browser:
 
-### Administration Panel Access
-To access the WordPress Dashboard:
 ```
-https://<DOMAIN_NAME>/wp-admin
+https://<LOGIN>.42.fr
 ```
+
+Make sure `/etc/hosts` on your machine contains:
+
+```
+127.0.0.1  <LOGIN>.42.fr
+```
+
+### WordPress admin dashboard
+
+```
+https://<LOGIN>.42.fr/wp-admin
+```
+
+Log in with the administrator account defined in `srcs/.env` (see credentials section below).
+
+### Bonus endpoints
+
+| What | URL | Notes |
+|------|-----|-------|
+| Static showcase site | `http://localhost:8080` | Plain HTTP, no login |
+| Adminer (DB browser) | `http://localhost:8081` | Log in with database credentials (see below) |
+| Redis cache | `https://<LOGIN>.42.fr/wp-admin` → **Settings → Redis** | Manage WordPress object cache (plugin UI; Redis itself runs internally) |
+| Portainer | `https://localhost:9443` | Create a local admin account on first visit |
+| FTP | `ftp://localhost:21` | Username: `www-data`, password in `secrets/ftp_password.txt` |
 
 ---
 
-## 4. Locating and Managing Credentials
+## 4. Credentials
 
-To maintain strict security standards, no plain-text passwords are stored in source code, Dockerfiles, or container environment variables.
+Passwords are **never** stored in source code, Dockerfiles, or the `.env` file. Usernames and non-sensitive settings live in `srcs/.env`; actual passwords live in plain-text files under `secrets/` on the host.
 
-### How Credentials Are Stored
-- Secret files reside on the host machine inside the local root directory `secrets/` (which is excluded from Git tracking):
-  - `secrets/db_password.txt`: Database user password.
-  - `secrets/db_root_password.txt`: MariaDB administrative root password.
-  - `secrets/credentials.txt`: WordPress user and administrator account passwords.
-- Inside running containers, these files are automatically mounted into memory at the secure path:
-  ```
-  /run/secrets/<secret_file_name>
-  ```
+### Where to look
 
-### Managing Credentials
-- To update or view administrative parameters safely, inspect or edit the files in the host `secrets/` folder.
-- Never commit files inside `secrets/` to repository history.
+| What you need | Where to find it |
+|---------------|------------------|
+| WordPress admin username | `srcs/.env` → `WP_ADMIN_USER` |
+| WordPress admin password | `secrets/mysql_admin_password.txt` |
+| WordPress regular user username | `srcs/.env` → `WP_USER` |
+| WordPress regular user password | `secrets/wp_user_password.txt` |
+| Database name | `srcs/.env` → `MYSQL_DATABASE` |
+| Database application user | `srcs/.env` → `MYSQL_USER` |
+| Database application password | `secrets/mysql_password.txt` |
+| Database admin user | `srcs/.env` → `MYSQL_ADMIN_USER` |
+| Database admin password | `secrets/mysql_admin_password.txt` |
+| MariaDB root password | `secrets/mysql_root_password.txt` |
+| FTP password | `secrets/ftp_password.txt` |
+
+Inside running containers, these files appear at `/run/secrets/<name>` — you normally do not need to look there; edit the host-side `secrets/` files instead.
+
+### Changing a password
+
+1. Stop the stack: `make down`
+2. Edit the relevant file in `secrets/`
+3. For WordPress or database passwords, you may also need to update the password inside the running application (e.g. via `wp user update` or MariaDB `ALTER USER`) if the account was already created with the old value
+4. Restart: `make up`
+
+> Never commit anything inside `secrets/` to Git. The `.gitignore` excludes this folder by design.
 
 ---
 
-## 5. System Health & Status Verification
+## 5. Checking That Everything Works
 
-You can verify that the system is operating correctly using standard Docker commands:
+### Container status
 
-### 1. Check Running Containers
-Execute the following command on the host:
 ```bash
 docker compose -f srcs/docker-compose.yml ps
 ```
-**Expected Output**: All three containers (`nginx`, `wordpress`, `mariadb`) should display a status of `Up`.
 
-### 2. Inspect Service Logs
-Check container log streams for operational errors:
+All services should show **Up**. At minimum, `nginx`, `wordpress`, and `mariadb` must be running for the main site to work.
+
+### HTTPS response
+
 ```bash
-# NGINX logs
-docker compose -f srcs/docker-compose.yml logs nginx
-
-# WordPress logs
-docker compose -f srcs/docker-compose.yml logs wordpress
-
-# MariaDB logs
-docker compose -f srcs/docker-compose.yml logs mariadb
+curl -kI https://<LOGIN>.42.fr
 ```
 
-### 3. Verification via Command Line (`curl`)
-Test that NGINX responds securely over HTTPS port 443:
-```bash
-curl -kI https://<DOMAIN_NAME>
-```
-**Expected Output**: `HTTP/1.1 200 OK` or `HTTP/2 200`.
+A healthy stack returns `HTTP/1.1 200` or `HTTP/2 200`.
 
-### 4. Database Connection Test
-Verify that WordPress can reach MariaDB across the internal network:
+### Service logs
+
+If something fails during startup (common on first boot while MariaDB initializes):
+
+```bash
+# All services
+docker compose -f srcs/docker-compose.yml logs -f
+
+# One service
+docker compose -f srcs/docker-compose.yml logs -f wordpress
+docker compose -f srcs/docker-compose.yml logs -f mariadb
+docker compose -f srcs/docker-compose.yml logs -f nginx
+```
+
+### Internal connectivity
+
+Confirm WordPress can reach MariaDB over the Docker network:
+
 ```bash
 docker compose -f srcs/docker-compose.yml exec wordpress ping -c 2 mariadb
 ```
+
+### Quick visual checklist
+
+| Check | Expected result |
+|-------|-----------------|
+| `https://<LOGIN>.42.fr` loads | WordPress front page visible |
+| `https://<LOGIN>.42.fr/wp-admin` | WordPress login screen |
+| `http://localhost:8081` | Adminer login page |
+| `http://localhost:8080` | Static showcase page |
+| `docker compose ps` | Core + bonus containers `Up` |
+
+---
+
+## 6. Where Your Data Lives
+
+Website files and database files persist on the host even when containers are stopped:
+
+| Content | Host path |
+|---------|-----------|
+| WordPress files (themes, uploads, core) | `/home/<LOGIN>/data/wordpress` |
+| MariaDB database files | `/home/<LOGIN>/data/mariadb` |
+
+These directories are created automatically by `make up`. They survive `make down` but are wiped by `make fclean`.

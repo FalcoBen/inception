@@ -1,162 +1,244 @@
 # Inception — Developer Documentation
 
-This technical reference manual provides complete instructions for developers configuring, building, running, and maintaining the Inception infrastructure.
+Technical reference for setting up, building, and maintaining this Docker Compose stack from a clean checkout. Written for developers who need to reproduce the environment, inspect a running container, or understand where data actually lives on disk.
 
 ---
 
 ## 1. Development Environment Setup
 
-### Directory Layout
-The project repository follows a strict structural architecture:
+### Prerequisites
+
+- Linux host or VM with `make`, Docker Engine, and the Docker Compose plugin (`docker compose`)
+- A local DNS entry mapping your domain to the VM IP (typically `127.0.0.1 <LOGIN>.42.fr` in `/etc/hosts`)
+- Write access to `/home/<LOGIN>/data/` — the Makefile creates the subdirectories on first launch
+
+### Repository Layout
+
+Each service owns its build context under `srcs/requirements/`. Mandatory services sit at the top level; bonus services are grouped under `bonus/` so the mandatory stack stays easy to read during evaluation.
+
 ```
 .
 ├── Makefile
-├── secrets/                  # Excluded from Git tracking
-│   ├── credentials.txt
-│   ├── db_password.txt
-│   └── db_root_password.txt
+├── README.md
+├── USER_DOC.md
+├── DEV_DOC.md
+├── secrets/                              # Git-ignored; one file per credential
+│   ├── mysql_root_password.txt           # → /run/secrets/db_root_password
+│   ├── mysql_password.txt                # → /run/secrets/db_password
+│   ├── mysql_admin_password.txt          # → /run/secrets/db_admin_password
+│   ├── wp_user_password.txt              # → /run/secrets/wp_user_password
+│   └── ftp_password.txt                  # → /run/secrets/ftp_password
 └── srcs/
-    ├── .env                  # Environment configuration
+    ├── .env                              # Non-sensitive runtime configuration
     ├── docker-compose.yml
     └── requirements/
         ├── mariadb/
-        │   ├── conf/
+        │   ├── conf/50-server.cnf
         │   ├── Dockerfile
-        │   └── tools/
+        │   ├── .dockerignore
+        │   └── tools/mariadb-script.sh   # DB init + secret loading
         ├── nginx/
-        │   ├── conf/
+        │   ├── conf/nginx.conf           # TLS + FastCGI to wordpress:9000
         │   ├── Dockerfile
-        │   └── tools/
-        └── wordpress/
-            ├── conf/
-            ├── Dockerfile
-            └── tools/
+        │   └── .dockerignore
+        ├── wordpress/
+        │   ├── conf/www.conf             # PHP-FPM pool config
+        │   ├── Dockerfile
+        │   ├── .dockerignore
+        │   └── tools/wordpress-script.sh # wp-cli install + user setup
+        └── bonus/
+            ├── adminer/Dockerfile
+            ├── ftp/
+            │   ├── conf/vsftpd.conf
+            │   ├── Dockerfile
+            │   └── tools/ftp-script.sh
+            ├── portainer/Dockerfile
+            ├── redis/Dockerfile
+            └── static/
+                ├── Dockerfile
+                └── site/                 # Plain HTML/CSS showcase page
 ```
 
+All images are built `FROM debian:bookworm` — no pre-built application images are pulled from Docker Hub.
+
 ### Environment Configuration (`srcs/.env`)
-Create `srcs/.env` with required application configuration parameters:
+
+Create `srcs/.env` before the first build. Values here are intentionally non-sensitive; passwords never belong in this file.
+
 ```env
 DOMAIN_NAME=<LOGIN>.42.fr
 
-# Database Configuration Variables
 MYSQL_DATABASE=wordpress
 MYSQL_USER=wp_user
-MYSQL_ADMIN_USER=wp_db_admin
+MYSQL_ADMIN_USER=<LOGIN>_sql
 
-# WordPress Setup Variables
-WP_ADMIN_USER=wp_site_admin
-WP_ADMIN_EMAIL=admin@example.com
-WP_USER=wp_regular_user
-WP_USER_EMAIL=user@example.com
+WP_ADMIN_USER=<LOGIN>_root
+WP_ADMIN_EMAIL=<LOGIN>@student.1337.ma
+WP_USER=<LOGIN>_user
+WP_USER_EMAIL=user@student.1337.ma
+
+FTP_USER=ftpuser
 ```
 
-### Secrets Management Architecture
-Secret credentials must be stored inside the `secrets/` directory on the host machine:
-- **`secrets/db_root_password.txt`**: Plain text MariaDB root password.
-- **`secrets/db_password.txt`**: Plain text password for `MYSQL_USER`.
-- **`secrets/credentials.txt`**: Plain text passwords for WordPress admin (`WP_ADMIN_USER`) and regular user (`WP_USER`).
+### Secrets Management
 
-**Why Secrets are Separated from `.env`**:
-1. Environment variables (`.env`) are exposed in container metadata accessible via `docker inspect` and can easily leak into child process environments, log files, or crash dumps.
-2. Docker Secrets mount files into dynamic memory (`tmpfs`) at `/run/secrets/` inside containers. The secret content never hits persistent container disk storage or process environment blocks.
+Host-side files under `secrets/` are mapped in `docker-compose.yml` to in-container paths at `/run/secrets/<name>`. Entrypoint scripts read them with `cat` — they are never exported as environment variables.
+
+| Host file | Compose secret name | Mounted in | Purpose |
+|-----------|---------------------|------------|---------|
+| `mysql_root_password.txt` | `db_root_password` | mariadb, wordpress | MariaDB root account |
+| `mysql_password.txt` | `db_password` | mariadb, wordpress | `MYSQL_USER` database password |
+| `mysql_admin_password.txt` | `db_admin_password` | mariadb, wordpress | `MYSQL_ADMIN_USER` password |
+| `wp_user_password.txt` | `wp_user_password` | wordpress | `WP_USER` login password |
+| `ftp_password.txt` | `ftp_password` | ftp | FTP account password |
+
+**Why keep secrets out of `.env`**: Docker Compose injects `.env` values into the container environment, where they are visible through `docker inspect` and `docker exec <container> env`. Secret files mounted at `/run/secrets/` stay outside that environment block.
 
 ---
 
-## 2. Build & Launch Procedures
+## 2. Build & Launch
 
-The complete build pipeline is driven by the root `Makefile` invoking `docker-compose.yml`.
+The root `Makefile` is the only entry point you need. It prepares host directories, then delegates to Compose.
 
-### Docker Compose Architecture
-- **Services**: `nginx`, `wordpress`, `mariadb`.
-- **Network**: Single custom bridge network (e.g., `inception_network`).
-- **Volumes**: Two named volumes bound to local host directory paths.
+| Target | What it does |
+|--------|--------------|
+| `make` / `make up` | Creates `/home/<LOGIN>/data/{wordpress,mariadb}`, builds images, starts stack detached |
+| `make down` | Stops and removes containers and the `inception` network |
+| `make clean` | `down` + `docker system prune -a --force` (removes unused images) |
+| `make fclean` | `clean` + wipes host data dirs + removes named volumes |
+| `make re` | Full reset then rebuild from scratch |
 
-### Launch Commands
+### Service Map
+
+| Service | Image tag | Published ports | Persistent volume |
+|---------|-----------|-----------------|-------------------|
+| nginx | `nginx:v1` | `443` | `wordpress_data` (read site files) |
+| wordpress | `wordpress:v1` | — (internal `9000`) | `wordpress_data` |
+| mariadb | `mariadb:v1` | — (internal `3306`) | `mariadb_data` |
+| static | `static:v1` | `8080` | — |
+| adminer | `adminer:v1` | `8081` | — |
+| redis | `redis:v1` | — (internal `6379`) | — |
+| ftp | `ftp:v1` | `21`, `21100-21110` | `wordpress_data` (shared with WP) |
+| portainer | `portainer:v1` | `9443` | `portainer_data` |
+
+All services attach to the custom bridge network `inception`. Only NGINX publishes port 443 for the mandatory HTTPS entrypoint; bonus services may expose additional ports as listed above.
+
+### First Launch
+
 ```bash
-# Prepare directories and launch stack in detached mode
+# From repository root
 make up
+```
 
-# Rebuild images without cache and start stack
-make re
+On success, verify the stack:
+
+```bash
+docker compose -f srcs/docker-compose.yml ps
 ```
 
 ---
 
-## 3. Developer Management Commands
+## 3. Day-to-Day Developer Commands
 
-### Service-Specific Rebuilds
-To rebuild and restart a single service after modifying its Dockerfile or configuration:
+### Rebuild a Single Service
+
+After editing a Dockerfile, config file, or entrypoint script:
+
 ```bash
-docker compose -f srcs/docker-compose.yml up -d --build --no-deps <service_name>
+docker compose -f srcs/docker-compose.yml up -d --build --no-deps <service>
 ```
-*(Replace `<service_name>` with `nginx`, `wordpress`, or `mariadb`)*
 
-### Container Shell Access
-To open an interactive shell inside a running container for debugging:
+Replace `<service>` with any compose service name (`nginx`, `wordpress`, `mariadb`, `redis`, `ftp`, etc.).
+
+### Shell Access
+
 ```bash
-# NGINX Container
 docker compose -f srcs/docker-compose.yml exec nginx sh
-
-# WordPress Container
 docker compose -f srcs/docker-compose.yml exec wordpress sh
-
-# MariaDB Container
 docker compose -f srcs/docker-compose.yml exec mariadb sh
 ```
 
-### Log Streaming
-Stream real-time output from all services or a specific container:
-```bash
-# All services
-docker compose -f srcs/docker-compose.yml logs -f
+MariaDB also exposes the client directly:
 
-# Individual service
-docker compose -f srcs/docker-compose.yml logs -f mariadb
+```bash
+docker compose -f srcs/docker-compose.yml exec mariadb mariadb -u root -p
+# password is read from /run/secrets/db_root_password inside the container
 ```
 
-### Volume Data Clearing
-To safely clear application and database storage:
-```bash
-# Stop stack and remove volumes managed by compose
-docker compose -f srcs/docker-compose.yml down -v
+### Logs
 
-# Manually purge files from host directories if needed
-sudo rm -rf /home/<LOGIN>/data/wordpress/*
-sudo rm -rf /home/<LOGIN>/data/mariadb/*
+```bash
+# Entire stack
+docker compose -f srcs/docker-compose.yml logs -f
+
+# One service — useful after a failed entrypoint script
+docker compose -f srcs/docker-compose.yml logs -f wordpress
+```
+
+### Quick Health Checks
+
+```bash
+# TLS endpoint (mandatory)
+curl -kI https://<LOGIN>.42.fr
+
+# Bonus endpoints
+curl -I http://localhost:8080          # static site
+curl -kI https://localhost:9443        # portainer
 ```
 
 ---
 
-## 4. Persistent Storage Architecture & Lifecycle
+## 4. Persistent Storage
 
-### Physical Host Locations
-Persistent storage utilizes Docker named volumes configured with local bind parameters:
-- **WordPress Site Files Volume**:
-  - Volume Name: `wordpress_data` (or equivalent named volume)
-  - Host Path: `/home/<LOGIN>/data/wordpress`
-  - Container Path: `/var/www/html`
-- **MariaDB Database Volume**:
-  - Volume Name: `mariadb_data` (or equivalent named volume)
-  - Host Path: `/home/<LOGIN>/data/mariadb`
-  - Container Path: `/var/lib/mysql`
+### Where Data Lives
 
-### Compose Configuration Syntax
+Docker named volumes back onto fixed host paths via `driver_opts`. This satisfies the subject rule (named volumes, not inline bind mounts) while keeping files under `/home/<LOGIN>/data/`.
+
+| Volume | Host path | Container mount | Contents |
+|--------|-----------|-----------------|----------|
+| `mariadb_data` | `/home/<LOGIN>/data/mariadb` | `/var/lib/mysql` | MariaDB data files |
+| `wordpress_data` | `/home/<LOGIN>/data/wordpress` | `/var/www/html` | WordPress core, uploads, themes |
+| `portainer_data` | Docker-managed default path | `/data` | Portainer state (bonus) |
+
+### Compose Volume Declaration
+
 ```yaml
 volumes:
-  wordpress_data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: /home/<LOGIN>/data/wordpress
   mariadb_data:
     driver: local
     driver_opts:
       type: none
       o: bind
       device: /home/<LOGIN>/data/mariadb
+  wordpress_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/<LOGIN>/data/wordpress
 ```
 
-### Data Persistence Lifecycle
-- `docker compose down`: Stops and removes service containers and isolated network bridges. **Persistent storage on disk remains completely intact.** When containers restart, site data and database states resume continuously.
-- `docker compose down -v`: Stops containers and unregisters named volume declarations from Docker's internal catalog. Because the volumes are backed by local host directories (`/home/<LOGIN>/data/...`), the underlying files persist on the host filesystem unless explicitly removed via host file commands (e.g., `rm -rf`).
+These entries are **named volumes** — they appear in `docker volume ls` and are managed by Docker's volume driver. The `driver_opts` only tell Docker which host directory to use as backing storage; they are not the forbidden pattern of writing a raw host path directly in a service's `volumes:` list.
+
+### Lifecycle Notes
+
+- `make down` — containers and the `inception` network are removed; data on disk is untouched.
+- `make fclean` — additionally empties `/home/<LOGIN>/data/wordpress/*` and `/home/<LOGIN>/data/mariadb/*`, then removes named volume registrations.
+- `docker compose down -v` — unregisters volumes from Docker's catalog. Because backing data lives on the host filesystem, files remain until you delete them manually:
+
+```bash
+sudo rm -rf /home/<LOGIN>/data/wordpress/*
+sudo rm -rf /home/<LOGIN>/data/mariadb/*
+```
+
+---
+
+## 5. Common Pitfalls
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| `502 Bad Gateway` on HTTPS | PHP-FPM not ready or wrong FastCGI upstream | Check `docker compose logs wordpress`; confirm `wordpress:9000` in `nginx.conf` |
+| WordPress install loop | MariaDB not accepting connections yet | Entrypoint waits on DB; inspect `mariadb-script.sh` logs |
+| Empty `/home/<LOGIN>/data/` after `make up` | `prepare` target not run | Always launch via `make`/`make up`, not raw `docker compose` |
+| Secret not found at runtime | Missing file in `secrets/` or wrong filename | Match host filenames exactly to the `secrets:` block in compose |
+| Site unreachable by domain | `/etc/hosts` missing entry | Add `127.0.0.1 <LOGIN>.42.fr` |

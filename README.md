@@ -1,6 +1,6 @@
 # Inception
 
-*This project has been created as part of the 42 curriculum by <LOGIN>.*
+*This project has been created as part of the 42 curriculum by <fbenalla>.*
 
 ---
 
@@ -114,36 +114,28 @@ In compliance with the 42 AI Instructions, AI assistance was integrated responsi
 
 ---
 
-## Project Description
+## Project description
 
-### Technical Architecture & Design Choices
-The infrastructure is built around security, isolation, and process minimalism:
-- **Operating System Base**: Built entirely using custom Dockerfiles based on Alpine/Debian stable distributions. No pre-built application images from DockerHub are used.
-- **Process Isolation**: Each container runs a single main service daemon as PID 1 without process managers (like `systemd` or `supervisord`) or infinite loop hacks (`tail -f`, `sleep infinity`).
-- **Single Entrypoint**: Only NGINX exposes port 443 to the host machine. MariaDB (port 3306) and WordPress PHP-FPM (port 9000) are fully isolated inside the Docker network.
+This project uses Docker to package each infrastructure service — NGINX, WordPress with PHP-FPM, and MariaDB — into self-contained images that carry their own runtime, libraries, and configuration. When an application moves from one machine to another, the dependencies that usually differ between hosts travel inside the container, so the stack runs the same way on a development VM and on a peer's evaluation environment. Docker Compose at the root orchestrates building and linking these services without installing them directly on the host operating system.
 
-### Comparative Conceptual Analysis
+The project sources are organized under `srcs/requirements/<service>/`, where each service has its own Dockerfile, configuration files, and entrypoint scripts inside a dedicated build context. This layout mirrors the actual container boundaries: `mariadb/`, `nginx/`, and `wordpress/` for the mandatory stack, with additional services under `bonus/`. One service's build never accidentally pulls in another service's files, and the folder structure maps one-to-one to the running containers.
 
-#### Virtual Machines vs Docker Containers
-- **Virtual Machines (VMs)**: Hypervisor-based virtualization where each VM runs a full guest operating system with dedicated kernel memory, virtualized hardware drivers, and high resource overhead. Startup times take tens of seconds to minutes, and resource allocation is rigid.
-- **Docker Containers**: Operating-system-level virtualization sharing the host system's Linux kernel. Containers isolate processes using kernel namespaces (pid, net, ipc, mnt, uts) and constrain resource usage using control groups (`cgroups`). They start almost instantly, consume minimal memory, and offer bare-metal execution performance.
-- **Reasoned Perspective**: VMs provide strong security isolation boundaries suitable for multi-tenant cloud environments, whereas containers provide lightweight application packaging and consistency across development and production.
+### Main design choices
 
-#### Secrets vs Environment Variables
-- **Environment Variables**: Key-value pairs injected directly into container process environments (`srcs/.env`). They are readable via `docker inspect`, visible in process listings (`ps aux`), and frequently leaked into application logs or error backtraces.
-- **Docker Secrets**: Sensitive files mounted in-memory (via `tmpfs`) at `/run/secrets/<secret_name>` inside the container at runtime. Passwords are never stored in image layers, environment blocks, or persistent disk layers.
-- **Reasoned Perspective**: Environment variables are ideal for non-sensitive runtime parameters (such as domain names or database names). Secrets are mandatory for credentials (passwords, private keys) because they isolate sensitive data from the process environment inspection interface.
+Each service runs in a dedicated container built from a custom Dockerfile based on Alpine or Debian stable — no pre-built application images are pulled from Docker Hub. Each container runs a single main daemon as PID 1, without process managers or infinite-loop entrypoint hacks. NGINX is the only mandatory service that publishes a port to the host (443 over TLSv1.2 or TLSv1.3), acting as the sole entrypoint to the application stack. MariaDB and WordPress PHP-FPM communicate over the internal `inception` bridge network and are not directly reachable from outside the host.
 
-#### Docker Network vs Host Network
-- **Host Network (`network: host`)**: The container shares the host system's network namespace directly, bypassing network isolation. Container services bind directly to host ports, creating security risks and port collision conflicts.
-- **Docker Network (Custom Bridge)**: A software-defined virtual bridge isolated within the Docker daemon. Containers receive internal IP addresses and can only communicate with other containers attached to the same network. Service discovery is provided via built-in DNS using service names (e.g., `wordpress:9000`, `mariadb:3306`).
-- **Reasoned Perspective**: Using a custom bridge network enforces strict network encapsulation. It guarantees that database and application backend ports are inaccessible from outside the host machine, leaving port 443 on NGINX as the sole entry point.
+### Virtual Machines vs Containers
 
-#### Docker Volumes vs Bind Mounts
-- **Bind Mounts**: Direct mapping of an arbitrary file or directory from the host filesystem into a container (`/path/on/host:/path/in/container`). The host manages permissions and storage structure directly, bypassing Docker's volume management subsystem.
-- **Docker Named Volumes**: Storage managed directly by Docker's volume subsystem, referenced by a logical name across Compose configurations.
-- **Precision Clarification on `driver_opts: type: none, o: bind`**:
-  A common misconception is that configuring a named volume with `driver_opts: type: none, o: bind, device: /home/<LOGIN>/data/...` makes it a standard bind mount. **This is incorrect.** 
-  - Technically, it remains a **Docker Named Volume** managed by the Docker volume lifecycle engine.
-  - Docker tracks it in its volume directory (`/var/lib/docker/volumes/`), maintains metadata control, and applies Docker volume lifecycle commands (`docker volume ls`, `docker volume rm`).
-  - The `driver_opts` parameter simply instructs Docker's volume driver to back the named volume's storage using a local bind mount point (`/home/<LOGIN>/data/...`) instead of allocating space inside default Docker internal storage. It combines explicit host path control with formal Docker named volume management semantics.
+A virtual machine emulates a full computer: each VM runs its own guest operating system on top of a hypervisor, with virtualized CPU, RAM, disk, and network presented as real hardware. That makes VMs heavy (several gigabytes) and slow to boot (minutes). A container shares the host kernel and isolates a process group using kernel namespaces (PID, mount, network, UTS, IPC) and cgroups for resource limits — no second kernel, no hypervisor, no guest OS boot sequence. Containers are lightweight (megabytes), start in seconds, and allow one machine to run far more instances than VMs. This project runs inside a dedicated virtual machine as required by the subject, but the application stack itself is containerized with Docker rather than installed directly on the VM's host OS.
+
+### Secrets vs Environment Variables
+
+A `.env` file is plain text containing key-value definitions that Linux does not interpret by itself — Docker Compose reads `srcs/.env`, parses the pairs, and injects them into the container environment at startup. In this project, `.env` holds non-sensitive configuration such as the domain name, database name, and usernames. Actual passwords live in root-level secret files and are mounted by Docker Compose as files at `/run/secrets/<name>` inside containers, not as environment variables. This matters because environment variables are visible via `docker inspect` or `docker exec <container> env`, whereas secrets are not exposed through the process environment. Entrypoint scripts read credentials with commands such as `cat /run/secrets/db_password` rather than referencing an environment variable directly.
+
+### Docker Network vs Host Network
+
+When Docker attaches containers to a user-defined bridge network, each container's network interface connects to a Linux bridge via a virtual ethernet (veth) pair — the same mechanism as the default `docker0` bridge, but using a dedicated bridge for this stack. The `inception` bridge network in `docker-compose.yml` keeps MariaDB (port 3306) and WordPress PHP-FPM (port 9000) reachable only to other containers on that network, with service discovery by container name. Host networking (`network: host`) would place the container in the host's existing network namespace, sharing its interfaces, IP addresses, and localhost — meaning MariaDB's port 3306 would bind directly on the host with no Docker-level containment. The subject forbids host networking; only NGINX explicitly publishes port 443 to the host, enforcing the requirement that NGINX is the sole entrypoint at the networking layer.
+
+### Docker Volumes vs Bind Mounts
+
+Docker's model treats containers as disposable: they own processes and temporary state, while persistent data belongs elsewhere. Bind mounts map a host path directly into a container and are suited to source code and configuration during development. Named volumes are managed by Docker's volume subsystem — created, tracked, and listed via `docker volume ls` — and are suited to databases and user-generated content that must survive container recreation. This project's two mandatory volumes (`mariadb_data` and `wordpress_data`) use `driver: local` with `driver_opts: { type: none, o: bind, device: /home/<LOGIN>/data/... }`. This remains a genuine Docker-managed named volume: it appears in `docker volume ls`, has metadata via `docker volume inspect`, and its lifecycle is managed by Docker. It is not the forbidden pattern of writing a host path directly into a service's `volumes:` list without a named-volume declaration. The `driver_opts` tell Docker's volume driver where on the host to physically store the named volume's data, satisfying both the subject requirement to use Docker named volumes and the requirement to store data under `/home/<LOGIN>/data`.
