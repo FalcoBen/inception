@@ -39,7 +39,7 @@ if [ ! -f "$WP_PATH/wp-config.php" ]; then
         --role=author \
         --user_pass="${WP_USER_PASSWORD}" \
         --allow-root
-    
+    wp install plugin
     wp plugin install redis-cache --activate --path="$WP_PATH" --allow-root
     wp config set WP_REDIS_HOST redis --path="$WP_PATH" --allow-root
     wp redis enable --path="$WP_PATH" --allow-root

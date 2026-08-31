@@ -10,7 +10,8 @@ RUN apt-get update && apt-get install -y \
     php8.2-zip \
     php8.2-intl \
     curl \
-    netcat-traditional 
+    netcat-traditional \
+    default-mysql-client 
 
 # Install WP-CLI
 RUN curl -o /usr/local/bin/wp -sSL https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar \
