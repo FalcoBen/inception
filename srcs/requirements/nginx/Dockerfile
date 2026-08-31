@@ -18,8 +18,5 @@ COPY conf/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 443
 
-HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
-    CMD curl -k -f https://localhost:443/ || exit 1
-
 CMD ["nginx", "-g", "daemon off;"]
 

@@ -24,7 +24,4 @@ WORKDIR /var/www/html
 
 EXPOSE 9000
 
-HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
-    CMD nc -z localhost 9000 || exit 1
-
 ENTRYPOINT ["/usr/local/bin/wordpress-script.sh"]

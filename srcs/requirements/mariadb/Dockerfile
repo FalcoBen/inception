@@ -12,7 +12,4 @@ RUN chmod +x /usr/local/bin/mariadb-script.sh
 
 EXPOSE 3306
 
-HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
-    CMD mariadb-admin ping -h localhost --silent || exit 1
-
 ENTRYPOINT ["/usr/local/bin/mariadb-script.sh"]

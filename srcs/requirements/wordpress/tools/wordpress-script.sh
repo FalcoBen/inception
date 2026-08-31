@@ -14,11 +14,6 @@ until nc -z mariadb 3306; do
     sleep 1
 done
 
-# until nc -z redis 6379; do
-#     echo "[entrypoint] Waiting for Redis..."
-#     sleep 1
-# done
-
 # ---- First boot check ----
 if [ ! -f "$WP_PATH/wp-config.php" ]; then
     echo "[entrypoint] No WordPress install found. Installing..."
@@ -57,23 +52,3 @@ else
 fi
 
 exec php-fpm8.2 -F
-
-
-
-
-
-
-
-
-# # Wait for Redis
-# until nc -z -v -w30 redis 6379; do
-#     echo "Waiting for Redis connection..."
-#     sleep 3
-# done
-
-
-# Wait for Redis i ofound this in my teammate code is it necessary
-# until nc -z -v -w30 redis 6379; do
-#     echo "Waiting for Redis connection..."
-#     sleep 3
-# done
