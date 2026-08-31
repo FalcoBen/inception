@@ -56,7 +56,7 @@ services:
   static:
     image: static:v1
     build:
-      context: ./requirements/static
+      context: ./requirements/bonus/static
       dockerfile: Dockerfile
     container_name: static
     ports:
@@ -68,7 +68,7 @@ services:
   adminer:
     image: adminer:v1
     build:
-      context: ./requirements/adminer
+      context: ./requirements/bonus/adminer
       dockerfile: Dockerfile
     container_name: adminer
     depends_on:
@@ -82,7 +82,7 @@ services:
   redis:
     image: redis:v1
     build:
-      context: ./requirements/redis
+      context: ./requirements/bonus/redis
       dockerfile: Dockerfile
     container_name: redis
     networks: 
@@ -92,7 +92,7 @@ services:
   ftp:
     image: ftp:v1
     build:
-      context: ./requirements/ftp
+      context: ./requirements/bonus/ftp
       dockerfile: Dockerfile
     container_name: ftp
     env_file: .env
@@ -112,7 +112,7 @@ services:
   portainer:
     image: portainer:v1
     build:
-      context: ./requirements/portainer
+      context: ./requirements/bonus/portainer
       dockerfile: Dockerfile
     container_name: portainer
     volumes:
