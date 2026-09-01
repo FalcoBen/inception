@@ -3,18 +3,15 @@ set -e
 
 WP_PATH="/var/www/html"
 
-# ---- Secrets ----
 MYSQL_PASSWORD=$(cat /run/secrets/db_password)
 WP_ADMIN_PASSWORD=$(cat /run/secrets/db_admin_password)
 WP_USER_PASSWORD=$(cat /run/secrets/wp_user_password)
 
-# ---- Wait for MariaDB to be reachable over the network ----
 until nc -z mariadb 3306; do
     echo "[entrypoint] Waiting for MariaDB..."
     sleep 1
 done
 
-# ---- First boot check ----
 if [ ! -f "$WP_PATH/wp-config.php" ]; then
     echo "[entrypoint] No WordPress install found. Installing..."
 
@@ -39,7 +36,7 @@ if [ ! -f "$WP_PATH/wp-config.php" ]; then
         --role=author \
         --user_pass="${WP_USER_PASSWORD}" \
         --allow-root
-    wp install plugin
+
     wp plugin install redis-cache --activate --path="$WP_PATH" --allow-root
     wp config set WP_REDIS_HOST redis --path="$WP_PATH" --allow-root
     wp redis enable --path="$WP_PATH" --allow-root

@@ -7,13 +7,10 @@ chown mysql:mysql /run/mysqld
 
 DATADIR="/var/lib/mysql"
 
-# ---- Read secrets from files (never from plain env vars) ----
 MYSQL_USER_PASSWORD=$(cat /run/secrets/db_password)
 MYSQL_ROOT_PASSWORD=$(cat /run/secrets/db_root_password)
 MYSQL_ADMIN_PASSWORD=$(cat /run/secrets/db_admin_password)
 
-# ---- Non-secret config still comes from .env / plain env vars ----
-# MYSQL_DATABASE, MYSQL_USER, MYSQL_ADMIN_USER expected to be set already
 
 if [ ! -d "$DATADIR/mysql" ]; then
     echo "[entrypoint] No existing database found. Initializing..."
