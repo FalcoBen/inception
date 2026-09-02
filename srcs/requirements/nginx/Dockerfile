@@ -8,7 +8,6 @@ RUN apt-get update && apt-get install -y \
 
 RUN mkdir -p /etc/nginx/ssl
 
-# Generate a new private key and a self-signed X.509 certificate for your Nginx HTTPS server.
 RUN openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
     -out /etc/nginx/ssl/inception.crt \
     -keyout /etc/nginx/ssl/inception.key \

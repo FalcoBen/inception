@@ -25,7 +25,7 @@ if [ ! -f "$WP_PATH/wp-config.php" ]; then
         --allow-root
 
     wp core install --path="$WP_PATH" \
-        --url="${DOMAIN_NAME}" \
+        --url="https://${DOMAIN_NAME}:${NGINX_PORT}" \
         --title="Inception" \
         --admin_user="${WP_ADMIN_USER}" \
         --admin_password="${WP_ADMIN_PASSWORD}" \

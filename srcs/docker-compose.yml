@@ -23,6 +23,7 @@ services:
       context: ./requirements/nginx
       dockerfile: Dockerfile
     container_name: nginx
+    env_file: .env
     depends_on:
       - wordpress
     ports:
@@ -152,6 +153,12 @@ volumes:
       o: bind
       device: /home/fbenalla/data/wordpress
   portainer_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/fbenalla/data/portainer
+
 
 networks:
   inception:

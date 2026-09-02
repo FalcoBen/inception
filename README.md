@@ -1,6 +1,6 @@
 # Inception
 
-*This project has been created as part of the 42 curriculum by <fbenalla>.*
+*This project has been created as part of the 42 curriculum by fbenalla.*
 
 ---
 
@@ -13,7 +13,7 @@ The primary objective is to containerize a web application stack composed of thr
 2. **WordPress + PHP-FPM**: Handles application logic and dynamic content rendering without NGINX installed inside its container.
 3. **MariaDB**: Provides relational database storage for WordPress without NGINX installed inside its container.
 
-The services communicate over a custom isolated Docker bridge network. Credentials and sensitive information are securely managed using **Docker Secrets** mapped from external secret files to `/run/secrets/`, preventing sensitive data exposure in standard environment variables or container images. Persistent data for WordPress website files and MariaDB database files are stored in two dedicated **Docker named volumes** backed by explicit host bind paths under `/home/<LOGIN>/data`.
+The services communicate over a custom isolated Docker bridge network. Credentials and sensitive information are securely managed using **Docker Secrets** mapped from external secret files to `/run/secrets/`, preventing sensitive data exposure in standard environment variables or container images. Persistent data for WordPress website files and MariaDB database files are stored in two dedicated **Docker named volumes** backed by explicit host bind paths under `/home/<fbenalla>/data`.
 
 ---
 
@@ -24,9 +24,8 @@ The services communicate over a custom isolated Docker bridge network. Credentia
 - Tools Installed: `make`, `docker`, `docker-compose` (or `docker compose` plugin).
 - Local Domain Configuration: Add the custom domain pointing to your local IP in `/etc/hosts`:
   ```bash
-  127.0.0.1 <DOMAIN_NAME>
+  127.0.0.1 fbenalla.42.fr
   ```
-  *(Replace `<DOMAIN_NAME>` with `<LOGIN>.42.fr`)*
 
 ### Environment & Secrets Setup
 Before starting the infrastructure, ensure the environment file and secrets folder are created at the expected locations:
@@ -34,7 +33,7 @@ Before starting the infrastructure, ensure the environment file and secrets fold
 1. **Environment File (`srcs/.env`)**:
    Create `srcs/.env` with non-sensitive configurations:
    ```env
-   DOMAIN_NAME=<LOGIN>.42.fr
+   DOMAIN_NAME=<fbenalla>.42.fr
    MYSQL_DATABASE=wordpress
    MYSQL_USER=wp_user
    MYSQL_ADMIN_USER=wp_db_admin
@@ -65,7 +64,7 @@ All management commands are executed via the root `Makefile`:
   # or
   make up
   ```
-  This target automatically creates host storage directories (`/home/<LOGIN>/data/wordpress` and `/home/<LOGIN>/data/mariadb`), builds custom Docker images without pulling pre-built application images, and launches the stack detached.
+  This target automatically creates host storage directories (`/home/<fbenalla>/data/wordpress` and `/home/<fbenalla>/data/mariadb`), builds custom Docker images without pulling pre-built application images, and launches the stack detached.
 
 - **Stop Containers**:
   ```bash
@@ -108,7 +107,7 @@ In compliance with the 42 AI Instructions, AI assistance was integrated responsi
 - **NGINX TLS & FastCGI Configuration**: Clarifying exact syntax for `ssl_protocols TLSv1.2 TLSv1.3;` and FastCGI parameter passing to PHP-FPM over port 9000.
 
 #### Manual Understanding & Fixes Required:
-- **Docker Named Volume Bind Mount Behavior**: AI initially suggested standard bind mounts (`./srcs/...`), which violated the subject's rule requiring named volumes storing data inside `/home/<LOGIN>/data`. Understanding driver options (`driver_opts: type: none, o: bind`) required reading Docker driver documentation and manual setup.
+- **Docker Named Volume Bind Mount Behavior**: AI initially suggested standard bind mounts (`./srcs/...`), which violated the subject's rule requiring named volumes storing data inside `/home/<fbenalla>/data`. Understanding driver options (`driver_opts: type: none, o: bind`) required reading Docker driver documentation and manual setup.
 - **Docker Secrets Mounting**: Ensuring entrypoint scripts read values directly from files under `/run/secrets/` rather than reading environment variables required rewriting standard initialization logic.
 - **Peer Validation**: All AI-assisted entrypoint logic and network architectures were reviewed line-by-line and validated with peers to guarantee complete technical comprehension.
 
@@ -138,4 +137,4 @@ When Docker attaches containers to a user-defined bridge network, each container
 
 ### Docker Volumes vs Bind Mounts
 
-Docker's model treats containers as disposable: they own processes and temporary state, while persistent data belongs elsewhere. Bind mounts map a host path directly into a container and are suited to source code and configuration during development. Named volumes are managed by Docker's volume subsystem — created, tracked, and listed via `docker volume ls` — and are suited to databases and user-generated content that must survive container recreation. This project's two mandatory volumes (`mariadb_data` and `wordpress_data`) use `driver: local` with `driver_opts: { type: none, o: bind, device: /home/<LOGIN>/data/... }`. This remains a genuine Docker-managed named volume: it appears in `docker volume ls`, has metadata via `docker volume inspect`, and its lifecycle is managed by Docker. It is not the forbidden pattern of writing a host path directly into a service's `volumes:` list without a named-volume declaration. The `driver_opts` tell Docker's volume driver where on the host to physically store the named volume's data, satisfying both the subject requirement to use Docker named volumes and the requirement to store data under `/home/<LOGIN>/data`.
+Docker's model treats containers as disposable: they own processes and temporary state, while persistent data belongs elsewhere. Bind mounts map a host path directly into a container and are suited to source code and configuration during development. Named volumes are managed by Docker's volume subsystem — created, tracked, and listed via `docker volume ls` — and are suited to databases and user-generated content that must survive container recreation. This project's two mandatory volumes (`mariadb_data` and `wordpress_data`) use `driver: local` with `driver_opts: { type: none, o: bind, device: /home/<fbenalla>/data/... }`. This remains a genuine Docker-managed named volume: it appears in `docker volume ls`, has metadata via `docker volume inspect`, and its lifecycle is managed by Docker. It is not the forbidden pattern of writing a host path directly into a service's `volumes:` list without a named-volume declaration. The `driver_opts` tell Docker's volume driver where on the host to physically store the named volume's data, satisfying both the subject requirement to use Docker named volumes and the requirement to store data under `/home/<fbenalla>/data`.

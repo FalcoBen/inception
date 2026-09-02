@@ -12,7 +12,7 @@ The mandatory part is a small web infrastructure: a secure front door (NGINX), a
 
 | Service | Role | How you reach it |
 |---------|------|------------------|
-| **NGINX** | HTTPS reverse proxy — the only public entrypoint to WordPress | `https://<LOGIN>.42.fr` (port 443) |
+| **NGINX** | HTTPS reverse proxy — the only public entrypoint to WordPress | `https://fbenalla.42.fr` (port 443) |
 | **WordPress** | Content management + PHP application logic | Through NGINX only (not exposed directly) |
 | **MariaDB** | Database backing the WordPress site | Internal network only (not exposed to the host) |
 
@@ -59,7 +59,7 @@ make down
 | Command | What it does | Data safe? |
 |---------|--------------|------------|
 | `make clean` | Stops containers and removes unused Docker images | Yes — site files and DB remain on disk |
-| `make fclean` | Full reset: wipes `/home/<LOGIN>/data/` and removes volumes | **No** — deletes all website and database content |
+| `make fclean` | Full reset: wipes `/home/fbenalla/data/` and removes volumes | **No** — deletes all website and database content |
 
 Use `make fclean` only when you want a completely fresh install.
 
@@ -72,19 +72,19 @@ Use `make fclean` only when you want a completely fresh install.
 Open in your browser:
 
 ```
-https://<LOGIN>.42.fr
+https://fbenalla.42.fr
 ```
 
 Make sure `/etc/hosts` on your machine contains:
 
 ```
-127.0.0.1  <LOGIN>.42.fr
+127.0.0.1  fbenalla.42.fr
 ```
 
 ### WordPress admin dashboard
 
 ```
-https://<LOGIN>.42.fr/wp-admin
+https://fbenalla.42.fr/wp-admin
 ```
 
 Log in with the administrator account defined in `srcs/.env` (see credentials section below).
@@ -95,7 +95,7 @@ Log in with the administrator account defined in `srcs/.env` (see credentials se
 |------|-----|-------|
 | Static showcase site | `http://localhost:8080` | Plain HTTP, no login |
 | Adminer (DB browser) | `http://localhost:8081` | Log in with database credentials (see below) |
-| Redis cache | `https://<LOGIN>.42.fr/wp-admin` → **Settings → Redis** | Manage WordPress object cache (plugin UI; Redis itself runs internally) |
+| Redis cache | `https://fbenalla.42.fr/wp-admin` → **Settings → Redis** | Manage WordPress object cache (plugin UI; Redis itself runs internally) |
 | Portainer | `https://localhost:9443` | Create a local admin account on first visit |
 | FTP | `ftp://localhost:21` | Username: `www-data`, password in `secrets/ftp_password.txt` |
 
@@ -147,7 +147,7 @@ All services should show **Up**. At minimum, `nginx`, `wordpress`, and `mariadb`
 ### HTTPS response
 
 ```bash
-curl -kI https://<LOGIN>.42.fr
+curl -kI https://fbenalla.42.fr
 ```
 
 A healthy stack returns `HTTP/1.1 200` or `HTTP/2 200`.
@@ -178,8 +178,8 @@ docker compose -f srcs/docker-compose.yml exec wordpress ping -c 2 mariadb
 
 | Check | Expected result |
 |-------|-----------------|
-| `https://<LOGIN>.42.fr` loads | WordPress front page visible |
-| `https://<LOGIN>.42.fr/wp-admin` | WordPress login screen |
+| `https://fbenalla.42.fr` loads | WordPress front page visible |
+| `https://fbenalla.42.fr/wp-admin` | WordPress login screen |
 | `http://localhost:8081` | Adminer login page |
 | `http://localhost:8080` | Static showcase page |
 | `docker compose ps` | Core + bonus containers `Up` |
@@ -192,7 +192,7 @@ Website files and database files persist on the host even when containers are st
 
 | Content | Host path |
 |---------|-----------|
-| WordPress files (themes, uploads, core) | `/home/<LOGIN>/data/wordpress` |
-| MariaDB database files | `/home/<LOGIN>/data/mariadb` |
+| WordPress files (themes, uploads, core) | `/home/fbenalla/data/wordpress` |
+| MariaDB database files | `/home/fbenalla/data/mariadb` |
 
 These directories are created automatically by `make up`. They survive `make down` but are wiped by `make fclean`.

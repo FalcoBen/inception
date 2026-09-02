@@ -9,8 +9,8 @@ Technical reference for setting up, building, and maintaining this Docker Compos
 ### Prerequisites
 
 - Linux host or VM with `make`, Docker Engine, and the Docker Compose plugin (`docker compose`)
-- A local DNS entry mapping your domain to the VM IP (typically `127.0.0.1 <LOGIN>.42.fr` in `/etc/hosts`)
-- Write access to `/home/<LOGIN>/data/` — the Makefile creates the subdirectories on first launch
+- A local DNS entry mapping your domain to the VM IP (typically `127.0.0.1 fbenalla.42.fr` in `/etc/hosts`)
+- Write access to `/home/fbenalla/data/` — the Makefile creates the subdirectories on first launch
 
 ### Repository Layout
 
@@ -66,15 +66,15 @@ All images are built `FROM debian:bookworm` — no pre-built application images 
 Create `srcs/.env` before the first build. Values here are intentionally non-sensitive; passwords never belong in this file.
 
 ```env
-DOMAIN_NAME=<LOGIN>.42.fr
+DOMAIN_NAME=fbenalla.42.fr
 
 MYSQL_DATABASE=wordpress
 MYSQL_USER=wp_user
-MYSQL_ADMIN_USER=<LOGIN>_sql
+MYSQL_ADMIN_USER=fbenalla_sql
 
-WP_ADMIN_USER=<LOGIN>_root
-WP_ADMIN_EMAIL=<LOGIN>@student.1337.ma
-WP_USER=<LOGIN>_user
+WP_ADMIN_USER=fbenalla_root
+WP_ADMIN_EMAIL=fbenalla@student.1337.ma
+WP_USER=fbenalla_user
 WP_USER_EMAIL=user@student.1337.ma
 
 FTP_USER=ftpuser
@@ -102,7 +102,7 @@ The root `Makefile` is the only entry point you need. It prepares host directori
 
 | Target | What it does |
 |--------|--------------|
-| `make` / `make up` | Creates `/home/<LOGIN>/data/{wordpress,mariadb}`, builds images, starts stack detached |
+| `make` / `make up` | Creates `/home/<fbenalla>/data/{wordpress,mariadb}`, builds images, starts stack detached |
 | `make down` | Stops and removes containers and the `inception` network |
 | `make clean` | `down` + `docker system prune -a --force` (removes unused images) |
 | `make fclean` | `clean` + wipes host data dirs + removes named volumes |
@@ -179,7 +179,7 @@ docker compose -f srcs/docker-compose.yml logs -f wordpress
 
 ```bash
 # TLS endpoint (mandatory)
-curl -kI https://<LOGIN>.42.fr
+curl -kI https://fbenalla.42.fr
 
 # Bonus endpoints
 curl -I http://localhost:8080          # static site
@@ -192,12 +192,12 @@ curl -kI https://localhost:9443        # portainer
 
 ### Where Data Lives
 
-Docker named volumes back onto fixed host paths via `driver_opts`. This satisfies the subject rule (named volumes, not inline bind mounts) while keeping files under `/home/<LOGIN>/data/`.
+Docker named volumes back onto fixed host paths via `driver_opts`. This satisfies the subject rule (named volumes, not inline bind mounts) while keeping files under `/home/fbenalla/data/`.
 
 | Volume | Host path | Container mount | Contents |
 |--------|-----------|-----------------|----------|
-| `mariadb_data` | `/home/<LOGIN>/data/mariadb` | `/var/lib/mysql` | MariaDB data files |
-| `wordpress_data` | `/home/<LOGIN>/data/wordpress` | `/var/www/html` | WordPress core, uploads, themes |
+| `mariadb_data` | `/home/fbenalla/data/mariadb` | `/var/lib/mysql` | MariaDB data files |
+| `wordpress_data` | `/home/fbenalla/data/wordpress` | `/var/www/html` | WordPress core, uploads, themes |
 | `portainer_data` | Docker-managed default path | `/data` | Portainer state (bonus) |
 
 ### Compose Volume Declaration
@@ -209,13 +209,13 @@ volumes:
     driver_opts:
       type: none
       o: bind
-      device: /home/<LOGIN>/data/mariadb
+      device: /home/fbenalla/data/mariadb
   wordpress_data:
     driver: local
     driver_opts:
       type: none
       o: bind
-      device: /home/<LOGIN>/data/wordpress
+      device: /home/fbenalla/data/wordpress
 ```
 
 These entries are **named volumes** — they appear in `docker volume ls` and are managed by Docker's volume driver. The `driver_opts` only tell Docker which host directory to use as backing storage; they are not the forbidden pattern of writing a raw host path directly in a service's `volumes:` list.
@@ -223,12 +223,12 @@ These entries are **named volumes** — they appear in `docker volume ls` and ar
 ### Lifecycle Notes
 
 - `make down` — containers and the `inception` network are removed; data on disk is untouched.
-- `make fclean` — additionally empties `/home/<LOGIN>/data/wordpress/*` and `/home/<LOGIN>/data/mariadb/*`, then removes named volume registrations.
+- `make fclean` — additionally empties `/home/fbenalla/data/wordpress/*` and `/home/fbenalla/data/mariadb/*`, then removes named volume registrations.
 - `docker compose down -v` — unregisters volumes from Docker's catalog. Because backing data lives on the host filesystem, files remain until you delete them manually:
 
 ```bash
-sudo rm -rf /home/<LOGIN>/data/wordpress/*
-sudo rm -rf /home/<LOGIN>/data/mariadb/*
+sudo rm -rf /home/fbenalla/data/wordpress/*
+sudo rm -rf /home/fbenalla/data/mariadb/*
 ```
 
 ---
@@ -239,6 +239,6 @@ sudo rm -rf /home/<LOGIN>/data/mariadb/*
 |---------|--------------|-----|
 | `502 Bad Gateway` on HTTPS | PHP-FPM not ready or wrong FastCGI upstream | Check `docker compose logs wordpress`; confirm `wordpress:9000` in `nginx.conf` |
 | WordPress install loop | MariaDB not accepting connections yet | Entrypoint waits on DB; inspect `mariadb-script.sh` logs |
-| Empty `/home/<LOGIN>/data/` after `make up` | `prepare` target not run | Always launch via `make`/`make up`, not raw `docker compose` |
+| Empty `/home/fbenalla/data/` after `make up` | `prepare` target not run | Always launch via `make`/`make up`, not raw `docker compose` |
 | Secret not found at runtime | Missing file in `secrets/` or wrong filename | Match host filenames exactly to the `secrets:` block in compose |
-| Site unreachable by domain | `/etc/hosts` missing entry | Add `127.0.0.1 <LOGIN>.42.fr` |
+| Site unreachable by domain | `/etc/hosts` missing entry | Add `127.0.0.1 fbenalla.42.fr` |
